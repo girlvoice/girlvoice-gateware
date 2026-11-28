@@ -182,7 +182,7 @@ class I2SClockGenerator(wiring.Component):
 
     def elaborate(self, platform):
         m = Module()
-        clk_div = Signal(range(self.clk_ratio))
+        clk_div = Signal(range(self.clk_ratio // 2))
         bit_count = Signal(range(self.sample_width))
 
         sclk_negedge = Signal()
@@ -200,7 +200,7 @@ class I2SClockGenerator(wiring.Component):
         #         m.d.sync += self.lrclk.eq(~self.lrclk)
 
         # m.d.comb += self.sclk.eq(clk_div[-1])
-        with m.If(clk_div >= (self.clk_ratio - 1)):
+        with m.If(clk_div >= ((self.clk_ratio // 2) - 1)):
             m.d.sync += clk_div.eq(0)
             m.d.sync += self.sclk.eq(~self.sclk)
             with m.If(self.sclk & (bit_count == (self.sample_width - 1))):

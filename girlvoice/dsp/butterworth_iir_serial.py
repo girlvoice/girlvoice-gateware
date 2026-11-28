@@ -99,7 +99,7 @@ class ButterworthIIREngine(wiring.Component):
             b_coeffs.append(b)
 
             max_tap = np.max(np.abs(np.concatenate([b, a])))
-            self.int_width = ceil(log2(max_tap) + 1)
+            self.int_width = ceil(log2(max_tap))
 
             # if self.fraction_width is not None and self.fraction_width != (sample_width - self.int_width - 1):
             #     raise ValueError(f"mismatched coefficient fraction bit length, current frac width: {self.fraction_width} new frac width: {(sample_width - self.int_width - 1)}")
@@ -117,8 +117,8 @@ class ButterworthIIREngine(wiring.Component):
             # The first coefficient for the denominator will always be 1.
             # In practice this means that we dont ever do anything with the first sample in the
             # feedback delay line. So we drop the first coefficient here and save a register in the delay line
-            a_coeffs_fp.append([ int(a_i * 2**self.fraction_width) for a_i in a[1:] ])
-            b_coeffs_fp.append([ int(b_i * 2**self.fraction_width) for b_i in b ])
+            a_coeffs_fp.append([ round(a_i * 2**self.fraction_width) for a_i in a[1:] ])
+            b_coeffs_fp.append([ round(b_i * 2**self.fraction_width) for b_i in b ])
 
         print (b_coeffs_fp)
         # Memories for per-instance filter coefficients
@@ -189,7 +189,8 @@ class ButterworthIIREngine(wiring.Component):
         cur_inst = Signal(range(self.instances))
         cur_inst_read_pointer = Signal(range(self.instances))
 
-
+        mult_width = max(18, self.sample_width)
+        feedback_sample_width = mult_width
         # Memories for storing delayed feedback samples
         y_mems = []
         y_rd_ports = []
@@ -202,7 +203,7 @@ class ButterworthIIREngine(wiring.Component):
         x_wr_en = Signal()
         for tap_i in range(len(self.a_fp)):
             m.submodules[f"y_{tap_i + 1}_mem"] = y_i_mem =  memory.Memory(
-                shape=signed(self.sample_width),
+                shape=signed(feedback_sample_width),
                 depth=self.instances,
                 init=[0] * self.instances
             )
@@ -264,9 +265,9 @@ class ButterworthIIREngine(wiring.Component):
         idx = Signal(range(num_taps)) # Tracks the current filter tap being processed
 
         x_0 = Signal(signed(self.sample_width))
-        y_0 = Signal(signed(self.sample_width))
+        y_0 = Signal(signed(feedback_sample_width))
         x_i = Signal(signed(self.sample_width))
-        y_i = Signal(signed(self.sample_width))
+        y_i = Signal(signed(feedback_sample_width))
         a_i = Signal(signed(self.sample_width))
         b_i = Signal(signed(self.sample_width))
 
@@ -283,9 +284,10 @@ class ButterworthIIREngine(wiring.Component):
         acc_width = (self.sample_width * 2) + (num_taps * 2)
         acc = Signal(signed(acc_width))
         self.acc_round = acc_round = Signal(signed(acc_width))
+
         acc_shift = Signal(signed(acc_width))
-        # m.d.comb += acc_round.eq(acc + 2**(self.fraction_width-1))
-        m.d.comb += acc_round.eq(acc)
+        m.d.comb += acc_round.eq(acc + 2**(self.fraction_width-1))
+        # m.d.comb += acc_round.eq(acc)
 
         m.d.comb += acc_shift.eq(acc_round >> self.fraction_width)
         acc_overflow = Signal()

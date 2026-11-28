@@ -223,7 +223,7 @@ class GirlvoiceSoc(Component):
         self.lmmi_to_wb = lmmi.WishboneLMMIBridge(lmmi_bus = self.i2c.lmmi, data_width=32)
         self.wb_decoder.add(self.lmmi_to_wb.wb_bus, addr=self.lmmi_base, name = "wb_to_lmmi")
 
-        sample_width = 16
+        sample_width = 18
 
         fs = 48e3
         bclk_freq = 64 * fs
@@ -246,8 +246,8 @@ class GirlvoiceSoc(Component):
 
         # Vocoder!
         self.vocoder = SerialVocoder(
-            start_freq=250,
-            end_freq=4000,
+            start_freq=100,
+            end_freq=3500,
             num_channels=32,
             fs=fs,
             sample_width=sample_width,

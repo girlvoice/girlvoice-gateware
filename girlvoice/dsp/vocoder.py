@@ -227,7 +227,7 @@ class ChannelMux(wiring.Component):
         acc = Signal(signed(acc_width))
         m.d.comb += self.source.payload.eq(acc)
 
-        idx = Signal(range(self.num_channels + 1))
+        idx = Signal(range(self.num_channels))
 
         ch_sink_mux = Array([self.sink(i) for i in range(self.num_channels)])
         cur_sample = Signal(signed(self.sample_width))
@@ -253,13 +253,13 @@ class ChannelMux(wiring.Component):
                     m.next = "SUM"
             with m.State("SUM"):
                 m.d.sync += acc.eq(acc + cur_sample)
-                m.d.sync += cur_sample.eq(ch_sink_mux[idx + 1].payload)
-                with m.If(idx == self.num_channels):
+                with m.If(idx == self.num_channels - 1):
                     m.d.sync += cur_ready.eq(0)
                     m.d.sync += idx.eq(0)
                     m.d.sync += self.source.valid.eq(1)
                     m.next = "WAIT"
                 with m.Else():
+                    m.d.sync += cur_sample.eq(ch_sink_mux[idx + 1].payload)
                     m.d.sync += idx.eq(idx + 1)
                     # m.next = "GET_NEXT_SAMPLE"
 
@@ -404,10 +404,17 @@ class SerialVocoder(wiring.Component):
 
         print(f"Channel center frequencies: {self.ch_freq}")
 
-        for freq in self.ch_freq:
-            ch_start = freq * (1 - bandwidth_param)
-            ch_end = freq * (1 + bandwidth_param)
-            self.ch_edges.append([ch_start, ch_end])
+        f = self.ch_freq
+        mids = np.sqrt(f[:-1] * f[1:])
+        # outer edges mirrored on a log axis so the end bands stay centred on f[0] and f[-1]
+        lo = np.concatenate([[f[0] ** 2 / mids[0]], mids])
+        hi = np.concatenate([mids, [f[-1] ** 2 / mids[-1]]])
+        self.ch_edges = [[l, h] for l, h in zip(lo, hi)]
+        # for freq in self.ch_freq:
+        #     if len(self.ch_edges) == 0:
+        #         ch_start = freq * (1 - bandwidth_param)
+        #     ch_end = freq * (1 + bandwidth_param)
+        #     self.ch_edges.append([ch_start, ch_end])
 
         print(f"Generating vocoder channels at {self.ch_edges} Hz")
 
